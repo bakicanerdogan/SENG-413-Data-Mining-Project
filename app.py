@@ -26,6 +26,9 @@ item_info = data["item_info"]
 all_likes = data["all_likes"]
 all_seen = data["all_seen"]
 item_index = {asin: i for i, asin in enumerate(item_ids)}
+# products with the same title and categories are treated as identical
+titles = item_info["title"].fillna("").astype(str).str.lower().str.split().str.join(" ")
+item_key = [t + " | " + c if t else a for t, c, a in zip(titles, item_info["categories"], item_ids)]
 
 
 def recommend(user_id, k=5):
@@ -40,7 +43,15 @@ def recommend(user_id, k=5):
     for a in all_seen[user_id]:
         scores[item_index[a]] = -1
 
-    top = np.argsort(-scores)[:k]
+    # walk down the ranked list and skip identical products
+    used = {item_key[item_index[a]] for a in all_seen[user_id]}
+    top = []
+    for i in np.argsort(-scores):
+        if item_key[i] not in used:
+            top.append(i)
+            used.add(item_key[i])
+        if len(top) == k:
+            break
     result = item_info.iloc[top][["title", "main_category", "categories"]].copy()
     result.columns = ["Title", "Main category", "Categories"]
     result["Similarity"] = scores[top].round(3)
